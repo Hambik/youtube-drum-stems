@@ -1,0 +1,4 @@
+interface:
+  display_name: "YouTube Stem Splitter"
+  short_description: "Isolate drums, bass, vocals or guitar from songs"
+  default_prompt: "Use $youtube-drum-stems with this YouTube link and my chosen instrument or vocals to create an isolated MP3 and a mix without it in Downloads."
