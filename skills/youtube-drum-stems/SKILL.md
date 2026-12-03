@@ -1,6 +1,6 @@
 ---
 name: youtube-drum-stems
-description: Separate a YouTube song or local audio into a selected instrument or vocal stem and a mix without it. Supports drums, bass, vocals, and experimental guitar or piano separation with local Demucs. Use for isolating or removing these sources and making practice or karaoke tracks.
+description: Separate a YouTube song or local audio into a selected instrument or vocal stem and a mix without it. Supports exactly the Demucs categories drums, bass, vocals, other, guitar, and piano, including combinations and export of all stems. Use for isolating or removing these sources and making practice or karaoke tracks.
 ---
 
 # YouTube instrument and vocal stems
@@ -13,18 +13,32 @@ Keep the established invocation name `$youtube-drum-stems` for compatibility. Dr
 
 ## Choose the source and model
 
-| User request | Demucs source | Model | Limitation |
-| --- | --- | --- | --- |
-| Drums, percussion | `drums` | `htdemucs` | May include other percussive sounds |
-| Bass, bass guitar | `bass` | `htdemucs` | Groups bass instruments |
-| Vocals, vocalist, singer, karaoke | `vocals` | `htdemucs` | Groups lead and backing vocals; cannot select one singer |
-| Guitar, electric guitar, acoustic guitar | `guitar` | `htdemucs_6s` | Experimental; groups guitar parts and types |
-| Piano | `piano` | `htdemucs_6s` | Experimental; substantial bleed/artifacts possible |
-| Other accompaniment | `other` | `htdemucs` | Everything outside drums, bass, vocals; not an individual instrument |
+The supported categories are fixed, not instruments discovered dynamically:
+
+| Model | Exact source names |
+| --- | --- |
+| `htdemucs` (default) | `drums`, `bass`, `other`, `vocals` |
+| `htdemucs_6s` (experimental) | `drums`, `bass`, `other`, `vocals`, `guitar`, `piano` |
+
+Choose the four-stem model unless guitar, piano, or all six categories are requested. “All stems” means all six categories; explain that guitar/piano are experimental. If the user explicitly wants four stems, use `htdemucs`. Verify `model.sources` after loading; reject unsupported names rather than silently mapping them.
+
+`other` means everything not assigned to the other sources of that model. Thus four-stem `other` includes guitar/piano, while six-stem `other` excludes their estimated stems. Label residual exports with the model (e.g. Other - 4 Stem Model) so the meaning is clear. Vocals groups all singers; drums groups drum/percussion sounds; bass groups bass instruments. Guitar groups acoustic/electric and rhythm/lead parts. Piano quality may have substantial bleed.
+
+Map ordinary names such as singer to vocals or bass guitar to bass, but do not invent categories such as chords, strings, saxophone, rhythm guitar, or solo guitar. For ambiguous requests such as “remove chords,” ask which supported categories to remove or retain. Do not silently interpret chords as vocals or other. Offer concrete choices: remove guitar+piano, or keep only vocals+bass+drums (remove four-stem other). Explain that this cannot remove every pitched or harmonic sound.
+
+Support these output modes:
+- Single category: isolated category and its complementary mix, as before.
+- Remove a named set: sum all remaining categories; optionally supply the removed group as its complementary mix.
+- Keep a named set: sum exactly those categories, with the complementary group available separately.
+- Export all: export each category separately; do not generate every possible combination.
+
+Name mixes by actual membership, for example Vocals + Bass + Drums, rather than No Chords. Preserve default drums behavior only when no source intent was stated, not when the stated intent is ambiguous.
 
 For “solo guitar” or “electric solo guitar,” explain before processing that the available model isolates general guitar, not lead versus rhythm or electric versus acoustic. Proceed with a clearly labeled Guitar estimate when that is useful, but never promise or label it as a true Solo Guitar stem. If the user needs only a solo passage, ask for timestamps and crop the general guitar estimate to that passage; cropping does not separate overlapping guitars. If separation of overlapping guitar parts or individual singers is essential, explain that this workflow does not support it.
 
-For multiple requested sources, use `htdemucs_6s` if guitar or piano is included; otherwise use `htdemucs`. Run a full separation once (omit `--two-stems`), preserving float WAV stems. For each requested source, encode its stem and the sum of all other stems to MP3. Mix at equal gain with normalization disabled, then apply a single gain reduction if needed to prevent clipping; do not independently normalize before summing. Do not sum lossy MP3 intermediates. If the user requests a combined group such as drums plus bass, sum those stems for the isolated group and all remaining stems for its complement.
+For a group equal to the complement of one category, use `--two-stems <excluded-source>` once and keep `no_<excluded-source>.mp3`; for example vocals+bass+drums is `no_other` from `htdemucs`. This already sums the retained stems before encoding.
+
+For other multiple requested sources, use `htdemucs_6s` if guitar or piano is included; otherwise use `htdemucs`. Run a full separation once (omit `--two-stems`), preserving float WAV stems at their original relative gains. The Demucs 4.0.1 CLI only accepts rescale/clamp, so do not pass `--clip-mode none`. For unscaled intermediates use the Python API and `demucs.audio.save_audio(..., as_float=True, clip="none")`; verify the soundfile WAV backend before the full run. For each requested source, encode its stem and the sum of all other stems to MP3. Mix at equal gain with normalization disabled, then apply a single gain reduction if needed to prevent clipping; do not independently normalize before summing. Do not sum lossy MP3 intermediates. If the user requests a combined group such as drums plus bass, sum those stems for the isolated group and all remaining stems for its complement.
 
 ## Tools and setup
 
@@ -37,7 +51,7 @@ Use a recent yt-dlp with its default extras (`yt-dlp[default]`) and an available
 A configuration verified on Apple Silicon macOS is Python 3.9 with:
 
 ```sh
-/path/to/demucs-env/bin/python -m pip install 'demucs==4.0.1' 'numpy<2' 'torch==2.2.2' 'torchaudio==2.2.2'
+/path/to/demucs-env/bin/python -m pip install 'demucs==4.0.1' 'numpy<2' 'torch==2.2.2' 'torchaudio==2.2.2' soundfile
 ```
 
 Those Torch pins need a compatible Python (for example 3.9–3.11), not Python 3.14. Prefer a working compatible environment; when adapting dependencies to another platform, consult their primary documentation if necessary. FFmpeg must be on PATH. A separate modern Python can run current yt-dlp.
